@@ -1,6 +1,8 @@
 package com.eplik82.parkedvideo
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Button
@@ -18,6 +20,8 @@ class MainActivity : Activity() {
     private lateinit var speedSourceGroup: RadioGroup
     private lateinit var status: TextView
     private lateinit var testStatus: TextView
+    private lateinit var galleryText: TextView
+    private lateinit var galleryClear: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         settings = AppSettings(this)
@@ -39,6 +43,12 @@ class MainActivity : Activity() {
             SettingsInput.MAX_STATIONARY_SECONDS,
         )
         findViewById<Button>(R.id.save_button).setOnClickListener { save() }
+
+        galleryText = findViewById(R.id.gallery_text)
+        galleryClear = findViewById(R.id.gallery_clear_button)
+        findViewById<Button>(R.id.gallery_pick_button).setOnClickListener { pickVideos() }
+        galleryClear.setOnClickListener { setGallery(emptyList()) }
+        showGallery()
 
         testStatus = findViewById(R.id.test_status)
         findViewById<Button>(R.id.test_moving_button).setOnClickListener { setSimulation(SimulatedMotion.MOVING) }
@@ -96,6 +106,49 @@ class MainActivity : Activity() {
             status.setText(
                 if (source == SpeedSourceType.GPS) R.string.setup_location_denied else R.string.setup_car_speed_denied
             )
+        }
+    }
+
+    /** Galeriivalik rakendub kohe, ilma „Salvesta“ vajutamata. */
+    private fun pickVideos() {
+        try {
+            startActivityForResult(GalleryPicker.intent(), REQUEST_GALLERY)
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivityForResult(GalleryPicker.intent(documents = true), REQUEST_GALLERY)
+            } catch (e: ActivityNotFoundException) {
+                galleryText.setText(R.string.gallery_no_picker)
+            }
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_GALLERY || resultCode != RESULT_OK) return
+        val uris = GalleryPicker.uris(data)
+        if (uris.isEmpty()) return
+        galleryText.setText(R.string.gallery_reading)
+        Thread {
+            val videos = GalleryPicker.import(applicationContext, uris)
+            runOnUiThread {
+                if (videos.isNotEmpty()) setGallery(videos)
+                else if (!isDestroyed) galleryText.setText(R.string.gallery_failed)
+            }
+        }.start()
+    }
+
+    private fun setGallery(videos: List<GalleryVideo>) {
+        settings.galleryVideos = videos
+        GalleryPicker.releaseExcept(applicationContext, videos)
+        if (!isDestroyed) showGallery()
+    }
+
+    private fun showGallery() {
+        val videos = settings.galleryVideos
+        galleryClear.isEnabled = videos.isNotEmpty()
+        galleryText.text = if (videos.isEmpty()) getString(R.string.gallery_empty)
+        else videos.withIndex().joinToString("\n") { (i, v) ->
+            "${i + 1}. " + listOf(v.title, v.detail).filter(String::isNotEmpty).joinToString(" – ")
         }
     }
 
@@ -169,6 +222,7 @@ class MainActivity : Activity() {
 
     private companion object {
         const val REQUEST_PERMISSIONS = 1
+        const val REQUEST_GALLERY = 2
 
         /** Kiirus (pargitud oleku jaoks) ning „Auto info“ kütuse/aku ja läbisõidu andmed. */
         val CAR_PERMISSIONS = listOf(

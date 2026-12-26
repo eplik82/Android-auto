@@ -1,7 +1,7 @@
 # Pargitud video
 
 Android Auto rakendus, millega kaasreisija saab vaadata YouTube'i videot või
-sirvida veebi auto ekraanilt, **kuid ainult siis, kui auto on pargitud**.
+telefoni galerii videoid või sirvida veebi auto ekraanilt, **kuid ainult siis, kui auto on pargitud**.
 
 ## Kuidas see töötab
 
@@ -9,7 +9,13 @@ sirvida veebi auto ekraanilt, **kuid ainult siis, kui auto on pargitud**.
   jaga see YouTube'ist (Jaga → Pargitud video; YouTube jääb lahti). Jagatud video hakkab auto
   ekraanil kohe mängima, kui auto on pargitud (seisva, kuid veel mitte
   pargitud auto puhul siis, kui ooteaeg täis saab; sõit tühistab selle).
-- Auto ekraanil ilmuvad nupud „Video“ ja „Brauser“ alles siis, kui auto on
+- Galerii videod: vali need telefonis („Videod galeriist“ → **Vali videod**).
+  Auto ekraani nupp „Galerii“ näitab valitud videote loendit (ühe video puhul
+  mängib kohe); loendi videod mängitakse järjest. Ekraani puudutades ilmuvad
+  paus, tagasi ja kerimisriba. Rakendus näeb ainult valitud faile, kogu galerii
+  luba ei küsita. Uus valik asendab eelmise. Vormingud: need, mida telefon ise
+  toetab (nt MP4 H.264/HEVC).
+- Auto ekraanil ilmuvad nupud „Video“, „Galerii“ ja „Brauser“ alles siis, kui auto on
   seadetes määratud aja (vaikimisi **30 s**, lubatud 1–600 s) katkematult
   paigal seisnud. Lühike peatus, näiteks foori taga, neid ei ava.
 - Brauser avab seadetes määratud avalehe. Lehel saab puudutada linke ja
@@ -51,6 +57,7 @@ Android Auto loendit lühendada.
 | Seade | Selgitus |
 | --- | --- |
 | YouTube'i video | Link või video ID; saab ka YouTube'ist jagada |
+| Videod galeriist | Ühe või mitme video valik, rakendub kohe; „Tühjenda“ eemaldab valiku (faile ei kustutata) |
 | Brauseri avaleht | Nt `www.google.com` |
 | Kiiruse allikas | Auto või telefoni GPS (vt eespool) |
 | Paigalseismise aeg | 1–600 sekundit enne video/brauseri lubamist |
@@ -179,6 +186,9 @@ Hoia `release.jks` ja paroolid alles, aga ära lisa neid repositooriumi.
 | `CarInfoScreen.kt` | Diagnostikavaade „Auto info“ |
 | `SpeedSources.kt` | Kiiruse allikad: auto andur ja telefoni GPS |
 | `SurfaceRenderer.kt` | Auto ekraani pind → virtuaalne ekraan, päeva/öö teema |
-| `SurfacePresentation.kt` | Teade, YouTube'i mängija või veebileht (WebView) |
+| `SurfacePresentation.kt` | Teade, YouTube'i mängija, galerii video või veebileht |
+| `FilePlayerView.kt` | Galerii video mängija (MediaPlayer), kerimisriba, helifookus |
+| `GalleryPicker.kt`, `GalleryVideos.kt` | Videote valimine telefonis, loend ja tekstid |
+| `GalleryScreen.kt` | Valitud videote loend auto ekraanil |
 | `AppSettings.kt`, `SettingsInput.kt` | Seaded ja nende kontroll |
 | `MainActivity.kt` | Telefoni seadete vaade |

@@ -14,6 +14,11 @@ class AppSettings(context: Context) {
         get() = prefs.getString(KEY_VIDEO_ID, null)
         set(value) = prefs.edit().putString(KEY_VIDEO_ID, value).apply()
 
+    /** Telefoni galeriist valitud videod; auto ekraani „Galerii“ näitab neid samas järjekorras. */
+    var galleryVideos: List<GalleryVideo>
+        get() = GalleryVideos.decode(prefs.getString(KEY_GALLERY, null))
+        set(value) = prefs.edit().putString(KEY_GALLERY, GalleryVideos.encode(value)).apply()
+
     var homeUrl: String
         get() = prefs.getString(KEY_HOME_URL, null) ?: SettingsInput.DEFAULT_HOME_URL
         set(value) = prefs.edit().putString(KEY_HOME_URL, value).apply()
@@ -58,6 +63,7 @@ class AppSettings(context: Context) {
 
     companion object {
         private const val KEY_VIDEO_ID = "video_id"
+        private const val KEY_GALLERY = "gallery_videos"
         private const val KEY_HOME_URL = "home_url"
         private const val KEY_STATIONARY_SECONDS = "stationary_seconds"
         private const val KEY_THEME = "theme"
