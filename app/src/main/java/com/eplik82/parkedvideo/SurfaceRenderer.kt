@@ -3,6 +3,7 @@ package com.eplik82.parkedvideo
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.net.Uri
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -16,16 +17,22 @@ class SurfaceRenderer(
     private val carContext: CarContext,
     private val onEditableTapped: () -> Unit,
     private val onVideoControl: (VideoControl) -> Unit,
+    private val onFileEvent: (FileEvent) -> Unit,
 ) : SurfaceCallback {
 
     private sealed interface Content {
         data class Message(val text: String) : Content
         data class Video(val videoId: String) : Content
+        data class File(val uri: Uri) : Content
         data class Web(val url: String) : Content
     }
 
     private var content: Content = Content.Message("")
     private var dark = true
+
+    /** Galerii video koht ja paus, et ekraani uuesti loomisel (nt päeva/öö vahetus) samast kohast jätkata. */
+    private var filePosition = 0
+    private var filePaused = false
     private var virtualDisplay: VirtualDisplay? = null
     private var presentation: SurfacePresentation? = null
     private var surfaceWidth = 0
@@ -90,6 +97,13 @@ class SurfaceRenderer(
         render()
     }
 
+    fun playFile(uri: Uri) {
+        content = Content.File(uri)
+        filePosition = 0
+        filePaused = false
+        render()
+    }
+
     fun openWeb(url: String) {
         content = Content.Web(url)
         render()
@@ -100,27 +114,44 @@ class SurfaceRenderer(
     fun enterText(text: String) = presentation?.enterText(text)
 
     fun pause() {
+        filePaused = true
         presentation?.pause()
         presentation?.setVideoPaused(true)
     }
 
     fun resume() {
+        filePaused = false
         presentation?.resume()
         presentation?.setVideoPaused(false)
     }
 
     fun release() {
-        presentation?.dismiss()
-        presentation = null
+        dismissPresentation()
         virtualDisplay?.release()
         virtualDisplay = null
     }
 
-    private fun createPresentation() {
+    private fun dismissPresentation() {
+        presentation?.filePosition?.let { filePosition = it }
         presentation?.dismiss()
         presentation = null
+    }
+
+    private fun handleFileEvent(event: FileEvent) {
+        when (event) {
+            FileEvent.PAUSED -> filePaused = true
+            FileEvent.RESUMED -> filePaused = false
+            FileEvent.ENDED, FileEvent.ERROR -> Unit
+        }
+        onFileEvent(event)
+    }
+
+    private fun createPresentation() {
+        dismissPresentation()
         val display = virtualDisplay?.display ?: return
-        presentation = SurfacePresentation(carContext, display, dark, surfaceWidth, surfaceHeight, onEditableTapped, onVideoControl).also {
+        presentation = SurfacePresentation(
+            carContext, display, dark, surfaceWidth, surfaceHeight, onEditableTapped, onVideoControl, ::handleFileEvent,
+        ).also {
             it.show()
             visibleArea?.let(it::setVisibleArea)
         }
@@ -132,6 +163,7 @@ class SurfaceRenderer(
         when (val c = content) {
             is Content.Message -> target.showMessage(c.text)
             is Content.Video -> target.showVideo(c.videoId)
+            is Content.File -> target.showFile(c.uri, filePosition, filePaused)
             is Content.Web -> target.showWeb(c.url)
         }
     }

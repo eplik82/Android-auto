@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -30,7 +31,7 @@ import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
 
-/** Auto ekraani pinnale joonistatav sisu: teade, YouTube'i mängija või veebileht. */
+/** Auto ekraani pinnale joonistatav sisu: teade, YouTube'i mängija, galerii video või veebileht. */
 class SurfacePresentation(
     context: Context,
     display: Display,
@@ -41,6 +42,8 @@ class SurfacePresentation(
     private val onEditableTapped: () -> Unit,
     /** Video oma nupud paremas servas: paus/esita ja tagasi. */
     private val onVideoControl: (VideoControl) -> Unit,
+    /** Galerii video lõppes, ei avanenud või peatati süsteemi poolt. */
+    private val onFileEvent: (FileEvent) -> Unit,
 ) : Presentation(
     context,
     display,
@@ -57,8 +60,15 @@ class SurfacePresentation(
     private lateinit var videoControls: LinearLayout
     private lateinit var pauseButton: ImageView
     private var videoMode = false
-    private val hideControls = Runnable { videoControls.visibility = View.GONE }
+    private val hideControls = Runnable {
+        videoControls.visibility = View.GONE
+        filePlayer?.setControlsVisible(false)
+    }
     private var webView: WebView? = null
+    private var filePlayer: FilePlayerView? = null
+
+    /** Galerii video praegune koht või null, kui seda ei mängita. */
+    val filePosition: Int? get() = filePlayer?.positionMillis
 
     /** YouTube'i jms täisekraanivaade (WebChromeClient.onShowCustomView). */
     private var fullscreenView: View? = null
@@ -169,6 +179,7 @@ class SurfacePresentation(
     private fun showVideoControls() {
         if (!videoMode) return
         videoControls.visibility = View.VISIBLE
+        filePlayer?.setControlsVisible(true)
         handler.removeCallbacks(hideControls)
         handler.postDelayed(hideControls, CONTROLS_VISIBLE_MILLIS)
     }
@@ -191,6 +202,7 @@ class SurfacePresentation(
         setVideoMode(false)
         setFullBleed(false)
         destroyWebView()
+        destroyFilePlayer()
         message.text = text
         message.visibility = View.VISIBLE
         homeBackground.visibility = View.VISIBLE
@@ -203,6 +215,27 @@ class SurfacePresentation(
         setVideoMode(true)
         setVideoPaused(false)
         newWebView().loadDataWithBaseURL(origin, playerHtml(videoId, origin), "text/html", "utf-8", null)
+    }
+
+    fun showFile(uri: Uri, startMillis: Int, paused: Boolean) {
+        destroyWebView()
+        destroyFilePlayer()
+        message.visibility = View.GONE
+        homeBackground.visibility = View.GONE
+        setFullBleed(true)
+        setVideoMode(true)
+        setVideoPaused(paused)
+        val view = FilePlayerView(
+            context, uri, startMillis, paused,
+            onPausedChanged = {
+                setVideoPaused(it)
+                onFileEvent(if (it) FileEvent.PAUSED else FileEvent.RESUMED)
+            },
+            onEnded = { onFileEvent(FileEvent.ENDED) },
+            onError = { onFileEvent(FileEvent.ERROR) },
+        )
+        root.addView(view, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        filePlayer = view
     }
 
     fun showWeb(url: String) {
@@ -224,9 +257,13 @@ class SurfacePresentation(
         webView?.scrollBy(distanceX.toInt(), distanceY.toInt())
     }
 
-    fun pause() = command("pauseVideo")
+    fun pause() {
+        filePlayer?.pause() ?: command("pauseVideo")
+    }
 
-    fun resume() = command("playVideo")
+    fun resume() {
+        filePlayer?.resume() ?: command("playVideo")
+    }
 
     /** Edastab auto puuteekraani puudutuse veebivaatele (lingid, YouTube'i nupud). */
     fun dispatchTap(x: Float, y: Float) {
@@ -272,6 +309,7 @@ class SurfacePresentation(
     override fun onStop() {
         handler.removeCallbacksAndMessages(null)
         destroyWebView()
+        destroyFilePlayer()
         super.onStop()
     }
 
@@ -283,6 +321,7 @@ class SurfacePresentation(
     @SuppressLint("SetJavaScriptEnabled")
     private fun newWebView(): WebView {
         destroyWebView()
+        destroyFilePlayer()
         message.visibility = View.GONE
         homeBackground.visibility = View.GONE
         val view = WebView(context)
@@ -345,6 +384,13 @@ class SurfacePresentation(
         view.loadUrl("about:blank")
         root.removeView(view)
         view.destroy()
+    }
+
+    private fun destroyFilePlayer() {
+        val view = filePlayer ?: return
+        filePlayer = null
+        view.release()
+        root.removeView(view)
     }
 
     private companion object {
@@ -418,3 +464,6 @@ class SurfacePresentation(
 
 /** Video oma nupud auto ekraanil. */
 enum class VideoControl { TOGGLE_PAUSE, BACK }
+
+/** Galerii video sündmused, mille põhjustas mängija või süsteem (mitte kasutaja nupp). */
+enum class FileEvent { PAUSED, RESUMED, ENDED, ERROR }

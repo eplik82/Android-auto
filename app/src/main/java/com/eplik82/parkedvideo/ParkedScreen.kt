@@ -2,6 +2,7 @@ package com.eplik82.parkedvideo
 
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.car.app.AppManager
@@ -39,6 +40,7 @@ class ParkedScreen(carContext: CarContext) : Screen(carContext) {
                 VideoControl.BACK -> close()
             }
         },
+        onFileEvent = { onFileEvent(it) },
     )
     private val monitor = ParkingMonitor(
         carContext,
@@ -72,6 +74,10 @@ class ParkedScreen(carContext: CarContext) : Screen(carContext) {
     }
     private var mode = Mode.IDLE
     private var paused = false
+
+    /** Galeriist mängitav loend ja parasjagu mängiva video järjekorranumber. */
+    private var playlist = emptyList<GalleryVideo>()
+    private var playlistIndex = 0
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -119,6 +125,7 @@ class ParkedScreen(carContext: CarContext) : Screen(carContext) {
             }
             monitor.state == ParkingState.PARKED -> {
                 actions.addAction(action(R.string.car_play) { startVideo() })
+                actions.addAction(action(R.string.car_gallery) { openGallery() })
                 actions.addAction(action(R.string.car_browser) { openBrowser() })
                 actions.addAction(infoAction())
             }
@@ -183,7 +190,7 @@ class ParkedScreen(carContext: CarContext) : Screen(carContext) {
         if (monitor.state != ParkingState.PARKED) {
             mode = Mode.IDLE
             paused = false
-            if (screenManager.top is TextInputScreen) screenManager.pop()
+            if (screenManager.top is TextInputScreen || screenManager.top is GalleryScreen) screenManager.pop()
         }
         refresh()
     }
@@ -205,6 +212,40 @@ class ParkedScreen(carContext: CarContext) : Screen(carContext) {
         paused = false
         renderer.playVideo(videoId)
         invalidate()
+    }
+
+    /** Ühe valitud video puhul mängib kohe, mitme puhul näitab loendit. */
+    private fun openGallery() {
+        if (!isParkedOrWarn()) return
+        val videos = settings.galleryVideos
+        when (videos.size) {
+            0 -> toast(R.string.car_no_gallery_toast)
+            1 -> playGallery(videos, 0)
+            else -> screenManager.push(GalleryScreen(carContext, videos) { playGallery(videos, it) })
+        }
+    }
+
+    private fun playGallery(videos: List<GalleryVideo>, index: Int) {
+        if (!isParkedOrWarn()) return
+        playlist = videos
+        playlistIndex = index
+        mode = Mode.VIDEO
+        paused = false
+        renderer.playFile(Uri.parse(videos[index].uri))
+        invalidate()
+    }
+
+    private fun onFileEvent(event: FileEvent) {
+        if (mode != Mode.VIDEO) return
+        when (event) {
+            FileEvent.PAUSED -> paused = true
+            FileEvent.RESUMED -> paused = false
+            FileEvent.ENDED -> if (playlistIndex + 1 < playlist.size) playGallery(playlist, playlistIndex + 1) else close()
+            FileEvent.ERROR -> {
+                toast(R.string.car_gallery_error_toast)
+                close()
+            }
+        }
     }
 
     private fun openBrowser() {
